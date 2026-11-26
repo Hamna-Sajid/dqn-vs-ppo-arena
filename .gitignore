@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- Project-specific ----
+# Trained models & checkpoints (share via Hugging Face Hub / GitHub Releases instead)
+checkpoints/
+models/
+*.zip
+*.pt
+*.pth
+
+# Training logs (TensorBoard / W&B) - keep only exported plots in results/plots
+runs/
+logs/
+wandb/
+
+# Raw videos are large - commit small GIFs in results/gifs only
+results/videos/
+*.mp4
+*.avi
+
+# Kaggle downloads & OS clutter
+*.kaggle-output/
+.DS_Store
+Thumbs.db

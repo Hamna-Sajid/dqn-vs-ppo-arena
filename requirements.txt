@@ -1,0 +1,17 @@
+# Core RL stack
+gymnasium[atari,box2d]>=1.0
+ale-py>=0.9
+swig                      # needed to build Box2D (BipedalWalker)
+stable-baselines3>=2.3
+torch
+
+# Logging & analysis
+tensorboard
+pandas
+matplotlib
+pyyaml
+
+# Videos, GIFs and frame overlays
+opencv-python
+imageio[ffmpeg]
+moviepy
