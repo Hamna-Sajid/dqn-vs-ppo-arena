@@ -1,0 +1,4 @@
+# Ablation 2 - slow linear exploration decay over 50% of training
+exp_name: dqn_eps_slow
+eps_schedule: linear
+eps_decay_fraction: 0.5

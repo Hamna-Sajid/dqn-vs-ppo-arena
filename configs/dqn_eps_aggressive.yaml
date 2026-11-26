@@ -1,0 +1,4 @@
+# Ablation 2 - aggressive exploration decay: exponential, ~done after 5% of training
+exp_name: dqn_eps_aggressive
+eps_schedule: exponential
+eps_decay_fraction: 0.05

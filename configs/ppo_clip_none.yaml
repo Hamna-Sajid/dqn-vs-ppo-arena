@@ -1,0 +1,3 @@
+# Ablation 1 - clipping disabled (expect instability / jerky gait)
+exp_name: ppo_clip_none
+clip_coef: 0.0

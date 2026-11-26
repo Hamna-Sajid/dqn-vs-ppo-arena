@@ -1,0 +1,3 @@
+# Ablation 2 - long-horizon credit assignment
+exp_name: ppo_gae_099
+gae_lambda: 0.99

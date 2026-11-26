@@ -1,0 +1,2 @@
+# DQN reference run: hard target update every 1000 steps, linear epsilon decay over 10% of training
+exp_name: dqn_baseline

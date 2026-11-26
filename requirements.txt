@@ -1,17 +1,17 @@
-# Core RL stack
-gymnasium[atari,box2d]>=1.0
-ale-py>=0.9
-swig                      # needed to build Box2D (BipedalWalker)
-stable-baselines3>=2.3
+# Core (DQN and PPO are implemented from scratch in src/ - no RL library needed)
 torch
+numpy
+gymnasium[atari]>=1.0
+ale-py>=0.9
+box2d==2.3.10             # BipedalWalker physics (prebuilt wheels, no compiling)
+pygame                    # BipedalWalker rendering (videos)
+pyyaml
 
 # Logging & analysis
 tensorboard
 pandas
 matplotlib
-pyyaml
 
 # Videos, GIFs and frame overlays
 opencv-python
 imageio[ffmpeg]
-moviepy

@@ -1,0 +1,3 @@
+# Ablation 1 - fast target updates (target net copied every 100 steps)
+exp_name: dqn_target_fast
+target_update_freq: 100

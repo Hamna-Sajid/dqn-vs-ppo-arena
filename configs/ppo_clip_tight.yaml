@@ -1,0 +1,3 @@
+# Ablation 1 - tight clipping
+exp_name: ppo_clip_tight
+clip_coef: 0.1

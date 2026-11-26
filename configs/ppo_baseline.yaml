@@ -1,0 +1,2 @@
+# PPO reference run: clip 0.2, GAE lambda 0.95
+exp_name: ppo_baseline
