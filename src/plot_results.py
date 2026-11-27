@@ -134,18 +134,20 @@ def fig_dqn_eps(runs, out):
     plt.close(fig)
 
 
-def fig_ppo(runs, out, names, labels, fname, title):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8.4))
-    plot_return(axes[0, 0], runs, names, labels, 20, "BipedalWalker return")
-    axes[0, 0].axhline(300, color=INK2, lw=1, ls="--")
-    axes[0, 0].text(5e3, 300, " solved = 300", color=INK2, va="bottom", fontsize=9)
-    plot_metric(axes[0, 1], runs, names, labels, "approx_kl", "Approx. KL divergence per update (log scale)",
+def fig_ppo(runs, out, names, labels, fname, title, row=False):
+    """2x2 grid for the README; row=True gives a 1x4 strip that fits a two-column paper."""
+    fig, axes = plt.subplots(1, 4, figsize=(20, 4.4)) if row else plt.subplots(2, 2, figsize=(13, 8.4))
+    axes = axes.ravel()
+    plot_return(axes[0], runs, names, labels, 20, "BipedalWalker return")
+    axes[0].axhline(300, color=INK2, lw=1, ls="--")
+    axes[0].text(5e3, 300, " solved = 300", color=INK2, va="bottom", fontsize=9)
+    plot_metric(axes[1], runs, names, labels, "approx_kl", "Approx. KL per update (log)",
                 "KL(old ‖ new)", log=True)
-    plot_metric(axes[1, 0], runs, names, labels, "entropy", "Policy entropy", "entropy (nats)")
-    plot_metric(axes[1, 1], runs, names, labels, "value_loss", "Value loss (log scale)", "MSE on scaled returns",
+    plot_metric(axes[2], runs, names, labels, "entropy", "Policy entropy", "entropy (nats)")
+    plot_metric(axes[3], runs, names, labels, "value_loss", "Value loss (log)", "MSE on scaled returns",
                 log=True, smooth=5)
-    legend_top(fig, axes[0, 0])
-    fig.suptitle(title, x=0.01, ha="left", y=1.05, fontsize=13, fontweight="bold", color=INK)
+    legend_top(fig, axes[0])
+    fig.suptitle(title, x=0.01, ha="left", y=1.1 if row else 1.05, fontsize=13, fontweight="bold", color=INK)
     fig.tight_layout()
     fig.savefig(os.path.join(out, fname), bbox_inches="tight")
     plt.close(fig)
@@ -225,6 +227,13 @@ def main():
     fig_ppo(runs, plots, ["ppo_baseline", "ppo_gae_099", "ppo_gae_090"],
             ["baseline (λ = 0.95)", "long horizon (λ = 0.99)", "short horizon (λ = 0.90)"],
             "ppo_gae_lambda.png", "PPO · GAE λ (advantage horizon)")
+    # one-row versions for the two-column report
+    fig_ppo(runs, plots, ["ppo_baseline", "ppo_clip_tight", "ppo_clip_loose", "ppo_clip_none"],
+            ["baseline (ε = 0.2)", "tight (ε = 0.1)", "loose (ε = 0.4)", "no clipping"],
+            "ppo_clipping_row.png", "PPO · clipping range ε", row=True)
+    fig_ppo(runs, plots, ["ppo_baseline", "ppo_gae_099", "ppo_gae_090"],
+            ["baseline (λ = 0.95)", "long horizon (λ = 0.99)", "short horizon (λ = 0.90)"],
+            "ppo_gae_lambda_row.png", "PPO · GAE λ (advantage horizon)", row=True)
     fig_dqn_vs_ppo(runs, plots)
     summary(runs, a.out_dir)
     print("figures written to", plots)

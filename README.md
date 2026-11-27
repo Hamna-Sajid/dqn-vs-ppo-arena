@@ -210,7 +210,7 @@ On a common 0-to-1 scale (0 = untrained, 1 = best level reached), PPO gets there
 ## 8. How to reproduce
 
 ```bash
-git clone https://github.com/<your-username>/dqn-vs-ppo-arena.git
+git clone https://github.com/Hamna-Sajid/dqn-vs-ppo-arena.git
 cd dqn-vs-ppo-arena
 pip install -r requirements.txt
 

@@ -234,11 +234,6 @@ def presets(runs_dir, out_dir, which):
         "dqn_best": dict(
             algo="dqn", ckpts=[ckpt(runs_dir, "dqn_eps_slow_seed1", "final.pt")],
             titles=["DQN - slow exploration, 500k"], width=420),
-        "dqn_target_compare": dict(
-            algo="dqn", header="DQN target-network update: every 100 vs 1,000 vs 10,000 steps (all after 500k)",
-            ckpts=[ckpt(runs_dir, r, "final.pt") for r in
-                   ["dqn_target_fast_seed1", "dqn_baseline_seed1", "dqn_target_slow_seed1"]],
-            titles=["fast (100)", "baseline (1,000)", "slow (10,000)"], width=300),
         "ppo_watch_it_learn": dict(
             algo="ppo", header="PPO on BipedalWalker: the same agent after 0, 100k, 250k and 500k training steps",
             ckpts=[ckpt(runs_dir, "ppo_baseline_seed1", f) for f in

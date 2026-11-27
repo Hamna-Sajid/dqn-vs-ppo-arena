@@ -1,0 +1,304 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\graphicspath{{figures/}}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+
+% ---------------------------------------------------------------------------
+% Edit these
+% ---------------------------------------------------------------------------
+\newcommand{\repourl}{https://github.com/<your-username>/dqn-vs-ppo-arena}
+
+\begin{document}
+
+\title{Value-Based vs.\ Policy-Gradient Reinforcement Learning:\\
+DQN on Atari Breakout and PPO on BipedalWalker}
+
+\author{\IEEEauthorblockN{Your Name}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{Your University}\\
+City, Country \\
+your.email@university.edu}}
+
+\maketitle
+
+% ===========================================================================
+\begin{abstract}
+We implement Deep Q-Networks (DQN) and Proximal Policy Optimization (PPO) from scratch in PyTorch and train them on two
+contrasting tasks: Atari Breakout, with pixel observations and four discrete actions, and BipedalWalker-v3, with a
+24-dimensional state and four continuous joint torques. For each algorithm we train a baseline and ablate two
+stabilising components for 500k environment steps: the target-network update frequency and $\varepsilon$-decay
+schedule for DQN, and the clipping range and GAE $\lambda$ for PPO. Removing PPO's clipping increased the per-update
+KL divergence from 0.008 to 3.04, collapsed policy entropy and halved final performance, while overly fast or slow
+target updates either destabilised DQN's value estimates or stalled learning. Slower exploration and a shorter
+advantage horizon ($\lambda=0.90$) gave the best agents. PPO reached half of its best level sooner than DQN and was
+markedly less noisy late in training.
+\end{abstract}
+
+\begin{IEEEkeywords}
+reinforcement learning, deep Q-network, proximal policy optimization, ablation study, continuous control
+\end{IEEEkeywords}
+
+% ===========================================================================
+\section{Introduction}
+Deep reinforcement learning (RL) methods fall into two broad families. \emph{Value-based} methods such as DQN
+\cite{mnih2015} learn how good each action is and act greedily on those estimates. \emph{Policy-gradient} methods such as
+PPO \cite{schulman2017} learn the policy directly. Both are notoriously sensitive to their stabilising mechanisms:
+DQN depends on experience replay and a target network, PPO on a clipped surrogate objective and Generalized Advantage
+Estimation (GAE) \cite{schulman2016}.
+
+This report compares the two families on tasks that suit them: DQN on Atari Breakout \cite{bellemare2013} (discrete
+actions, image input) and PPO on BipedalWalker-v3 \cite{towers2024} (continuous actions, low-dimensional state). Rather
+than only reporting final scores, we ablate each algorithm's stabilisers and use training diagnostics (Q-value
+estimates, TD loss, KL divergence, entropy) and recorded gameplay to explain \emph{why} each agent behaves as it does.
+All code, configurations, figures and gameplay videos are available at \url{\repourl}.
+
+% ===========================================================================
+\section{Methods}
+
+\subsection{DQN for Breakout}
+Observations are preprocessed in the standard way: frames are converted to grayscale, resized to $84\times84$, and the
+last four are stacked so that the network can perceive the ball's motion. Each action is repeated for four frames.
+Losing a life ends a training episode (while the game itself continues), FIRE is pressed automatically after a reset, and rewards
+are clipped to $\{-1,0,+1\}$. The Q-network is the three-layer convolutional network of \cite{mnih2015} followed by a
+512-unit layer and four outputs. It is trained on minibatches sampled from a 100k-transition replay buffer by
+minimising the Huber loss on the TD error
+\begin{equation}
+\delta = r + \gamma\,(1-d)\max_{a'} Q_{\bar\theta}(s',a') - Q_\theta(s,a),
+\end{equation}
+where $Q_{\bar\theta}$ is a target network copied from $Q_\theta$ every $C$ steps. Actions follow an
+$\varepsilon$-greedy policy. To store each frame only once, the buffer reads the next state of transition $i$ from slot
+$i+1$, which halves memory use.
+
+\subsection{PPO for BipedalWalker}
+The actor and critic are separate two-layer MLPs (64 tanh units). The actor outputs the mean of a diagonal Gaussian over
+the four joint torques, with a learned, state-independent standard deviation. Eight environments collect 256 steps each,
+giving 2048 transitions per update, followed by 10 epochs of minibatch updates on the clipped objective
+\begin{equation}
+L^{\text{CLIP}} = \mathbb{E}\!\left[\min\!\left(\rho_t \hat A_t,\;
+\operatorname{clip}(\rho_t,1-\epsilon,1+\epsilon)\hat A_t\right)\right],
+\end{equation}
+where $\rho_t=\pi_\theta(a_t|s_t)/\pi_{\theta_\text{old}}(a_t|s_t)$ and $\hat A_t$ is computed with GAE:
+$\hat A_t=\sum_{l\ge0}(\gamma\lambda)^l\delta_{t+l}$. Observations and rewards are normalised with running statistics.
+When an episode ends at the time limit rather than by falling, the agent bootstraps from the value of the final state.
+
+\subsection{Experimental Setup}
+Table~\ref{tab:hparams} lists the baseline hyperparameters. Every run uses 500k environment steps and one seed. Each
+ablation changes a single setting:
+\begin{itemize}
+\item \textbf{DQN target update:} $C=100$ (fast) and $C=10{,}000$ (slow), vs.\ 1,000.
+\item \textbf{DQN exploration:} exponential decay over 5\% of training (aggressive) and linear decay over 50\% (slow),
+      vs.\ linear over 10\%.
+\item \textbf{PPO clipping:} $\epsilon=0.1$ (tight), 0.4 (loose) and no clipping, vs.\ 0.2.
+\item \textbf{PPO GAE:} $\lambda=0.99$ and $0.90$, vs.\ 0.95.
+\end{itemize}
+DQN was trained on an NVIDIA T4 GPU and PPO on a CPU (about 5 minutes per run), both on Kaggle. To track value
+over-/under-estimation independently of the agent's current behaviour, we log the mean max-Q over 512 fixed states
+collected early in training, as in \cite{mnih2015}.
+
+\begin{table}[t]
+\caption{Baseline hyperparameters}
+\label{tab:hparams}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\multicolumn{2}{c}{\textbf{DQN (Breakout)}} & \multicolumn{2}{c}{\textbf{PPO (BipedalWalker)}}\\
+\midrule
+Learning rate & $10^{-4}$ & Learning rate & $3\!\times\!10^{-4}$, annealed\\
+Discount $\gamma$ & 0.99 & Discount $\gamma$ & 0.99\\
+Batch size & 32 & Rollout & $8 \times 256$ steps\\
+Replay buffer & 100k & Epochs/minibatches & 10 / 32\\
+Learning starts & 20k steps & Clip $\epsilon$ & 0.2\\
+Train every & 4 steps & GAE $\lambda$ & 0.95\\
+Target update $C$ & 1,000 steps & Value/entropy coef. & 0.5 / 0\\
+$\varepsilon$ schedule & $1\!\to\!0.01$ (10\%) & Max grad norm & 0.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ===========================================================================
+\section{Results}
+
+Table~\ref{tab:results} summarises the final performance of every run. Fig.~\ref{fig:learn} shows the baseline agents at
+four points during training.
+
+\begin{table}[t]
+\caption{Final performance (mean $\pm$ std over the last 50 episodes)}
+\label{tab:results}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Run} & \textbf{Return} & \textbf{Key diagnostic}\\
+\midrule
+DQN baseline ($C$=1k) & $47.7\pm55.3$ & Q$_\text{held-out}$ 2.40\\
+DQN target fast ($C$=100) & $34.2\pm11.7$ & Q jitter $3.4\times$ baseline\\
+DQN target slow ($C$=10k) & $29.5\pm9.2$ & Q$_\text{held-out}$ 0.76\\
+DQN $\varepsilon$ aggressive & $47.8\pm37.4$ & Q$_\text{held-out}$ 2.75\\
+DQN $\varepsilon$ slow & $\mathbf{56.4\pm35.1}$ & Q$_\text{held-out}$ 3.08\\
+\midrule
+PPO baseline ($\epsilon$=0.2, $\lambda$=0.95) & $224.8\pm119.4$ & KL 0.008; 11 falls\\
+PPO clip tight ($\epsilon$=0.1) & $235.2\pm70.3$ & KL 0.003; 3 falls\\
+PPO clip loose ($\epsilon$=0.4) & $248.7\pm13.1$ & entropy 0.13; 0 falls\\
+PPO no clipping & $118.1\pm126.5$ & KL 3.04; 22 falls\\
+PPO $\lambda$=0.99 & $205.7\pm100.7$ & 10 falls\\
+PPO $\lambda$=0.90 & $\mathbf{252.9\pm76.3}$ & 3 falls\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.62\textwidth]{still_dqn_learn.png}\\[2pt]
+\includegraphics[width=0.85\textwidth]{still_ppo_learn.png}
+\caption{The same baseline agents after 0 (random), 100k, 250k and 500k training steps. Bars below each game show the
+agent's decision in real time: for DQN (top), each action's Q-value minus the mean (the chosen action is orange); for PPO
+(bottom), the torque applied to each joint. At the moment shown (step 420), the random and 100k Breakout agents have
+already lost all five lives, the 250k agent is on its last life, and the 500k agent has the same score with four lives left.
+Each panel is a single episode; full animations are in the repository.}
+\label{fig:learn}
+\end{figure*}
+
+\subsection{DQN: Target-Network Update Frequency}
+Fig.~\ref{fig:dqn_target} shows that the update period strongly affects both learning speed and value stability. With
+$C=100$, the held-out Q-value changed by 0.083 per 1k steps on average, $3.4\times$ more than the baseline (0.024),
+and the final score was lower (34.2). With $C=10{,}000$, Q-values barely grew (0.26 at 250k steps vs.\ 1.46 for the
+baseline) and the TD loss stayed very small. The agent needed about 280k steps to average a score of 10, versus about 90k
+for the baseline. A target refreshed too often is a moving target that the network keeps chasing. One refreshed too
+rarely is stale, so a low loss hides slow progress.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{dqn_target_update.png}
+\caption{DQN target-network update frequency: episode score (rolling mean of 50), mean max-Q on 512 fixed states, and
+TD loss.}
+\label{fig:dqn_target}
+\end{figure*}
+
+\subsection{DQN: Exploration Schedule}
+Slow decay keeps $\varepsilon>0.5$ for the first 125k steps, so the agent falls behind early: it reaches an average score
+of 10 only at 154k steps (Fig.~\ref{fig:dqn_eps}). By 300k steps it has overtaken both alternatives (41.0 vs.\ 25.8 for
+the baseline and 35.0 for the aggressive schedule), and it finishes with the highest score and Q-values. Extended
+exploration plausibly fills the replay buffer with more varied ball angles and paddle positions, a benefit that appears
+only later in training. The aggressive schedule ended level with the baseline.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{dqn_exploration.png}
+\caption{DQN exploration schedules: episode score, exact $\varepsilon$ schedule, and mean max-Q on fixed states.}
+\label{fig:dqn_eps}
+\end{figure*}
+
+\subsection{PPO: Clipping Range}
+Without clipping, the mean KL divergence per update rose to 3.04 (maximum 13.3), versus 0.008 for the baseline
+(Fig.~\ref{fig:ppo_clip}). Entropy fell below zero, meaning the action noise collapsed. The return peaked at about 220
+near 400k steps and then fell to about 90, with 22 falls in the last 50 episodes. The policy became ``bang-bang'': every
+joint is driven to $\pm1$ (Fig.~\ref{fig:ppo_clip_still}). The surrogate objective is only reliable close to the policy
+that collected the data, and ten epochs of unconstrained updates move far outside that region. Tight clipping
+($\epsilon=0.1$) gave the smallest updates (KL 0.003) and steady progress. Loose clipping ($\epsilon=0.4$) learned
+fastest (an average of 200 by 196k steps) with very low final variance, but its entropy dropped to 0.13, leaving an
+almost deterministic policy with little capacity to explore further.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{ppo_clipping_row.png}
+\caption{PPO clipping range: return (dashed line: solved threshold), approximate KL per update (log scale), policy
+entropy, and value loss (log scale).}
+\label{fig:ppo_clip}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.74\textwidth]{still_ppo_clip.png}
+\caption{Final policies for each clipping range at the same moment of an episode. The unclipped policy (right) saturates
+every joint at $\pm1$, producing the jerky gait that ends in a fall.}
+\label{fig:ppo_clip_still}
+\end{figure*}
+
+\subsection{PPO: GAE $\lambda$}
+$\lambda=0.90$ produced the best walker (252.9, 3 falls), whereas $\lambda=0.99$ needed 390k steps to average 200
+(vs.\ 270k for the baseline) and fell 10 times (Fig.~\ref{fig:ppo_gae}). A larger $\lambda$ makes advantage estimates
+less biased but higher-variance, because many future rewards, including the $-100$ fall penalty, are summed into each
+estimate. Within a 500k-step budget, the lower-variance estimate was the better trade-off.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.93\textwidth]{ppo_gae_lambda_row.png}
+\caption{PPO with different GAE $\lambda$ values: return, approximate KL, entropy and value loss.}
+\label{fig:ppo_gae}
+\end{figure*}
+
+% ===========================================================================
+\section{Discussion}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{dqn_vs_ppo.png}
+\caption{Baselines compared. Left: learning progress normalised so that 0 is the untrained agent and 1 is the best
+level reached. Right: coefficient of variation of recent episode returns.}
+\label{fig:compare}
+\end{figure}
+
+\subsection{Discrete vs.\ Continuous Control}
+DQN must learn both perception and control from 28,224 input pixels. It selects actions by comparing four Q-values,
+which only works for a small discrete action set. PPO receives compact, meaningful features, and its challenge is
+coordination: four torques must vary smoothly and in rhythm. A value-based method would need to maximise Q over a
+continuous action space at every step, whereas a policy-gradient method outputs the action distribution directly. On a
+normalised scale (Fig.~\ref{fig:compare}), PPO reached half of its best level after about 170k steps, compared with
+about 230k for DQN.
+
+\subsection{Stability and Variance}
+Both algorithms became unstable when their stabiliser was weakened, but in different places. DQN's instability appears
+in its \emph{value estimates}: Q-values oscillate with fast target updates, and learning stalls with slow ones. PPO's
+appears in the \emph{policy}: removing clipping produced large KL jumps, collapsed entropy and a performance crash. The
+target network and the clip range play similar roles, since each limits how fast the quantity being learned can move. Late in
+training (after 350k steps) DQN's returns were far noisier (coefficient of variation 0.93 vs.\ 0.51), because a single
+missed ball can end a good game, whereas a trained walker repeats a similar gait every episode.
+
+\subsection{Behaviour}
+The gameplay recordings make the difference concrete. DQN behaves reactively: its preference between actions changes
+from frame to frame as the ball approaches (Fig.~\ref{fig:learn}, top). PPO produces smooth, rhythmic torque patterns.
+The unclipped walker shows what is lost without that smoothness: saturated torques and a jerky, unstable gait
+(Fig.~\ref{fig:ppo_clip_still}).
+
+\subsection{Limitations}
+Each setting was run with one seed, so small differences (e.g., 47.7 vs.\ 47.8) are within run-to-run noise. Only the
+large effects (no clipping, slow target updates) should be considered robust. 500k steps is short for Breakout compared
+with the tens of millions of frames used in \cite{mnih2015}, so rankings could change with longer training.
+
+% ===========================================================================
+\section{Conclusion}
+Implementing DQN and PPO from scratch and ablating their stabilisers showed that each algorithm's key mechanism works by
+limiting how fast its learned quantity can change. In DQN, the target-network period trades stability against learning
+speed, and a value of 1,000 steps balanced both. In PPO, clipping was essential: without it, the policy diverged and
+degraded into bang-bang control. More exploration (DQN) and a shorter advantage horizon (PPO) produced the best agents
+within the budget. Running multiple seeds and longer training would be the most valuable extensions.
+
+% ===========================================================================
+\begin{thebibliography}{00}
+\bibitem{mnih2015} V. Mnih \textit{et al.}, ``Human-level control through deep reinforcement learning,''
+\textit{Nature}, vol.~518, no.~7540, pp.~529--533, 2015.
+\bibitem{schulman2017} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, ``Proximal policy optimization
+algorithms,'' arXiv:1707.06347, 2017.
+\bibitem{schulman2016} J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel, ``High-dimensional continuous control
+using generalized advantage estimation,'' in \textit{Proc. ICLR}, 2016.
+\bibitem{bellemare2013} M. G. Bellemare, Y. Naddaf, J. Veness, and M. Bowling, ``The Arcade Learning Environment: An
+evaluation platform for general agents,'' \textit{J. Artif. Intell. Res.}, vol.~47, pp.~253--279, 2013.
+\bibitem{towers2024} M. Towers \textit{et al.}, ``Gymnasium: A standard interface for reinforcement learning
+environments,'' arXiv:2407.17032, 2024.
+\end{thebibliography}
+
+\end{document}
