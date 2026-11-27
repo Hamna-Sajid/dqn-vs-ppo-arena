@@ -252,27 +252,63 @@ level reached. Right: coefficient of variation of recent episode returns.}
 \label{fig:compare}
 \end{figure}
 
-\subsection{Discrete vs.\ Continuous Control}
-DQN must learn both perception and control from 28,224 input pixels. It selects actions by comparing four Q-values,
-which only works for a small discrete action set. PPO receives compact, meaningful features, and its challenge is
-coordination: four torques must vary smoothly and in rhythm. A value-based method would need to maximise Q over a
-continuous action space at every step, whereas a policy-gradient method outputs the action distribution directly. On a
-normalised scale (Fig.~\ref{fig:compare}), PPO reached half of its best level after about 170k steps, compared with
-about 230k for DQN.
+\subsection{Representation and Action Space Trade-offs}
+The two agents differ in what they learn from, what they output, and how they use experience.
 
-\subsection{Stability and Variance}
-Both algorithms became unstable when their stabiliser was weakened, but in different places. DQN's instability appears
-in its \emph{value estimates}: Q-values oscillate with fast target updates, and learning stalls with slow ones. PPO's
-appears in the \emph{policy}: removing clipping produced large KL jumps, collapsed entropy and a performance crash. The
-target network and the clip range play similar roles, since each limits how fast the quantity being learned can move. Late in
-training (after 350k steps) DQN's returns were far noisier (coefficient of variation 0.93 vs.\ 0.51), because a single
-missed ball can end a good game, whereas a trained walker repeats a similar gait every episode.
+\textit{Representation.} DQN must learn its own features from $4\times84\times84 = 28{,}224$ pixel values with a
+convolutional network, so early training is largely spent learning to \emph{see} the ball and the paddle. PPO receives
+24 engineered physical quantities (angles, velocities, LIDAR distances) and uses two small MLPs. Its problem is not
+perception but \emph{control}: how to combine those quantities into joint torques.
 
-\subsection{Behaviour}
-The gameplay recordings make the difference concrete. DQN behaves reactively: its preference between actions changes
-from frame to frame as the ball approaches (Fig.~\ref{fig:learn}, top). PPO produces smooth, rhythmic torque patterns.
-The unclipped walker shows what is lost without that smoothness: saturated torques and a jerky, unstable gait
-(Fig.~\ref{fig:ppo_clip_still}).
+\textit{Action space.} DQN outputs one value per action and acts by taking the $\arg\max$, which is only practical for a
+small discrete set. For the walker it would have to maximise Q over a continuous 4-D space at every step, or discretise
+it: just 5 levels per joint already gives $5^4=625$ actions. PPO instead parameterises a Gaussian over the torques, so it
+outputs continuous actions directly and learns through the gradient of their log-probability.
+
+\textit{Use of data and exploration.} DQN is off-policy: each transition stays in the 100k replay buffer and is sampled
+about 8 times on average (a batch of 32 every 4 steps). PPO is on-policy: each 2,048-step batch is reused for 10 epochs
+and then discarded, because the clipped objective is only valid near the policy that collected it. Exploration also
+differs. DQN injects random actions from outside (with probability $\varepsilon$), whereas PPO's exploration is built into
+the policy as Gaussian noise whose width is learned; in the baseline it shrank from 1.0 to 0.50 over training.
+
+\subsection{Sample Efficiency and Stability}
+\textit{Sample efficiency.} On a common normalised scale (Fig.~\ref{fig:compare}, left), PPO reached half of its best
+level after about 170k steps, compared with about 230k for DQN. The PPO baseline averaged 200 by about 270k steps, while
+every DQN curve was still rising at 500k (Figs.~\ref{fig:dqn_target}--\ref{fig:dqn_eps}).
+
+\textit{Variance.} Which algorithm was noisier depends on the phase of training (Fig.~\ref{fig:compare}, right). Between
+150k and 350k steps, PPO's returns varied more (mean coefficient of variation 1.10 vs.\ 0.76), because the half-trained
+walker alternates between falls ($-100$) and full runs. After 350k steps, DQN was far noisier (0.93 vs.\ 0.51): a single
+missed ball can end a good game early, whereas a trained walker repeats a similar gait every episode.
+
+\textit{Stabilisers.} Both tricks limit how fast the learned quantity can move, but they act on different things. The
+target network freezes DQN's \emph{regression target} for $C$ steps. Refreshing it every 100 steps made Q-estimates jitter
+$3.4\times$ more and lowered the final score; every 10,000 steps made the targets stale, so learning stalled (a score of
+10 at about 280k steps vs.\ 90k). Clipping limits PPO's \emph{policy step}. Without it, the mean KL per update rose from
+0.008 to 3.04, entropy collapsed, and the return fell from a peak of about 220 to about 90. The failure modes differ in
+severity: DQN with a poorly tuned target network still improved, only slowly or noisily, whereas PPO without clipping
+actively destroyed a policy it had already learned.
+
+\subsection{Behavioural Analysis}
+To make the behavioural differences measurable, we ran the final policies deterministically: DQN for three Breakout
+games, and PPO (using the mean action) for five walker episodes.
+
+\textit{DQN: discrete ``twitch'' reactions.} The Breakout agent chose NOOP on 70\% of steps and LEFT or RIGHT on 13\%
+and 14\%: it waits, then darts. Its greedy action switched on 27\% of steps, about four times per second at 15
+decisions per second. The best and second-best Q-values were usually almost tied (median gap 0.035, while Q-values are
+around 2.4), so a small change in the ball's position flips the decision. Each step is an independent $\arg\max$ with
+no notion of smoothness. All that matters is where the paddle is when the ball arrives, and the Q-value bars in the
+recordings change frame by frame (Fig.~\ref{fig:learn}, top).
+
+\textit{PPO: smooth, coordinated control.} The walker's torques changed by only 0.27 per step on average (on a range of
+2) and followed a repeating gait cycle across all four joints. Because the policy mean is a continuous function of the
+state, similar states produce similar torques, which yields coordinated, rhythmic motion rather than isolated decisions.
+It still used full torque on about 35\% of joint-steps, mainly to push off.
+
+\textit{What clipping preserves.} The unclipped policy changed its torques three times as fast (0.78 per step),
+saturated them on 74\% of joint-steps, and narrowed its action noise to 0.27. This is bang-bang control: a jerky gait
+that ends in falls (Fig.~\ref{fig:ppo_clip_still}). In short, DQN learns \emph{when} to act; PPO learns \emph{how} to
+coordinate continuous motion, and clipping is what keeps that motion smooth.
 
 \subsection{Limitations}
 Each setting was run with one seed, so small differences (e.g., 47.7 vs.\ 47.8) are within run-to-run noise. Only the

@@ -237,7 +237,7 @@ wandb/
 
 # Raw videos are large - commit small GIFs in results/gifs only
 results/videos/
-*.mp4
+.mp4
 *.avi
 
 # Kaggle downloads & OS clutter
