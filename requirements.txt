@@ -8,10 +8,10 @@ pygame                    # BipedalWalker rendering (videos)
 pyyaml
 
 # Logging & analysis
-tensorboard
 pandas
 matplotlib
 
 # Videos, GIFs and frame overlays
 opencv-python
-imageio[ffmpeg]
+imageio
+imageio-ffmpeg
